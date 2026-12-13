@@ -27,7 +27,11 @@
   // ======================================================
   const LS = "asas.estudo.cfg";
   let cfg = ler(LS, { plano: "pp", por: {} });
+  const MIG = { anac: "anac-tec", nav: "nav-torre" };
+  if (MIG[cfg.plano]) cfg.plano = MIG[cfg.plano];
   if (!PL[cfg.plano]) cfg.plano = "pp";
+  const GR = window.GRUPOS_PLANO;
+  const grupoDe = (k) => PL[k].grupo;
 
   const alvosEl = $("#est-alvos");
   const selHoras = $("#est-horas");
@@ -35,11 +39,28 @@
   const inpIni = $("#est-inicio");
   const inpProva = $("#est-prova");
 
-  const NOMES_CURTOS = { pp: ["PP", "Piloto Privado"], pc: ["PC", "Piloto Comercial"], anac: ["ANAC", "Concurso ANAC"], nav: ["NAV Brasil", "Operador de Torre"] };
+  const cargosEl = document.createElement("div");
+  cargosEl.className = "cargos";
+  cargosEl.id = "est-cargos";
+  alvosEl.insertAdjacentElement("afterend", cargosEl);
 
-  alvosEl.innerHTML = Object.keys(PL)
-    .map((k) => `<button type="button" class="alvo" role="tab" data-pl="${k}"><b>${NOMES_CURTOS[k][0]}</b><span>${NOMES_CURTOS[k][1]}</span><small>${PL[k].banca}</small></button>`)
+  alvosEl.innerHTML = Object.keys(GR)
+    .map((g) => {
+      const x = GR[g];
+      const plano = x.plano || x.cargos[0];
+      const sub = x.cargos ? `${x.cargos.length} cargos` : PL[plano].banca.split(" · ")[0];
+      return `<button type="button" class="alvo" role="tab" data-g="${g}"><b>${x.nome}</b><span>${x.sub}</span><small>${sub}</small></button>`;
+    })
     .join("");
+
+  function desenharCargos() {
+    const g = grupoDe(cfg.plano);
+    const x = GR[g];
+    if (!x.cargos) { cargosEl.hidden = true; cargosEl.innerHTML = ""; return; }
+    cargosEl.hidden = false;
+    cargosEl.innerHTML = `<p class="cargos-tit">Escolha o cargo — cada cargo tem matérias e pesos próprios:</p>` +
+      x.cargos.map((k) => `<button type="button" class="cargo${k === cfg.plano ? " ativo" : ""}" data-pl="${k}">${PL[k].cargo}</button>`).join("");
+  }
 
   function cfgAtual() {
     const k = cfg.plano;
@@ -60,8 +81,9 @@
     opt(selSem, c.semanas);
     inpIni.value = c.inicio;
     inpProva.value = c.prova || "";
+    desenharCargos();
     $$(".alvo", alvosEl).forEach((b) => {
-      const ativo = b.dataset.pl === cfg.plano;
+      const ativo = b.dataset.g === grupoDe(cfg.plano);
       b.classList.toggle("ativo", ativo);
       b.setAttribute("aria-selected", ativo);
     });
@@ -260,29 +282,72 @@
     desenharTabela(ini);
   }
 
+  let filtroFase = "todas";
+  const focoDe = (s) => {
+    const m = [...s.tarefas.join(" ").matchAll(/<strong>([^<]+)<\/strong>/g)].map((x) => x[1]);
+    return [...new Set(m)].join(" · ") || s.meta;
+  };
+  const barraH = (h) => {
+    const t = h.t + h.q + h.r || 1;
+    return `<div class="hbar" aria-hidden="true"><i class="ht" style="flex:${h.t}"></i><i class="hq" style="flex:${h.q}"></i><i class="hr" style="flex:${h.r}"></i></div>
+      <div class="hleg"><span><i class="ht"></i>Teoria ${fh(h.t)}</span><span><i class="hq"></i>Questões ${fh(h.q)}</span><span><i class="hr"></i>Revisão ${fh(h.r)}</span></div>`;
+  };
+
   function desenharTabela(ini) {
     const { semanas } = atual;
     const h0 = hoje();
-    const linhas = semanas
+    let abrirN = null;
+    semanas.forEach((s) => {
+      const di = addDias(ini, (s.n - 1) * 7);
+      if (abrirN === null && h0 >= di && h0 <= addDias(di, 6)) abrirN = s.n;
+    });
+    if (abrirN === null) abrirN = (semanas.find((s) => !feitas.has(s.n)) || semanas[0]).n;
+
+    const cards = semanas
       .map((s) => {
         const di = addDias(ini, (s.n - 1) * 7);
         const df = addDias(di, 6);
         const agora = h0 >= di && h0 <= df;
         const feita = feitas.has(s.n);
-        return `<tr class="${s.cls} ${feita ? "feita" : ""} ${agora ? "agora" : ""}" data-sem="${s.n}">
-          <td class="c-ok"><input type="checkbox" data-sem="${s.n}" ${feita ? "checked" : ""} aria-label="Semana ${s.n} concluída"></td>
-          <td class="c-sem"><b>${s.n}</b><small>${curto(di)} a ${curto(df)}</small>${agora ? '<em class="tag-agora">Esta semana</em>' : ""}</td>
-          <td class="c-fase"><span class="pill ${s.cls}">${s.fase}</span></td>
-          <td class="c-tar"><ul>${s.tarefas.map((t) => `<li>${t}</li>`).join("")}</ul></td>
-          <td class="c-h"><b>${fh(s.h.t + s.h.q + s.h.r)}</b><small>Teoria ${fh(s.h.t)}<br>Questões ${fh(s.h.q)}<br>Revisão ${fh(s.h.r)}</small></td>
-          <td class="c-meta"><b>${s.meta}</b><small>Checkpoint: ${s.chk}</small></td>
-        </tr>`;
+        const oculto = filtroFase !== "todas" && filtroFase !== s.cls;
+        return `<article class="sem-card ${s.cls}${feita ? " feita" : ""}${agora ? " agora" : ""}${s.n === abrirN ? " aberta" : ""}" data-sem="${s.n}"${oculto ? " hidden" : ""}>
+          <header class="sem-topo">
+            <label class="sem-ok" title="Marque quando cumprir a meta da semana"><input type="checkbox" data-sem="${s.n}" ${feita ? "checked" : ""}><span>Concluí</span></label>
+            <button type="button" class="sem-abre" data-abre="${s.n}" aria-expanded="${s.n === abrirN}">
+              <span class="sem-num">Semana ${s.n}</span>
+              <span class="sem-data">${curto(di)} a ${curto(df)}</span>
+              <span class="pill ${s.cls}">${s.fase}</span>${agora ? '<em class="tag-agora">Esta semana</em>' : ""}
+              <span class="sem-foco">${focoDe(s)}</span>
+              <span class="sem-h">${fh(s.h.t + s.h.q + s.h.r)}</span>
+              <span class="seta" aria-hidden="true">▾</span>
+            </button>
+          </header>
+          <div class="sem-corpo">
+            <ul class="sem-tar">${s.tarefas.map((t) => `<li>${t}</li>`).join("")}</ul>
+            <div class="sem-lado">
+              ${barraH(s.h)}
+              <div class="sem-meta"><span>Meta da semana</span><b>${s.meta}</b></div>
+              <div class="sem-meta"><span>Checkpoint de domingo</span><b>${s.chk}</b></div>
+            </div>
+          </div>
+        </article>`;
       })
       .join("");
 
-    $("#est-semanas-tab").innerHTML = `<div class="tabela-rolagem"><table class="tabela est-tab">
-      <thead><tr><th></th><th>Semana</th><th>Fase</th><th>O que fazer</th><th>Horas</th><th>Meta</th></tr></thead>
-      <tbody>${linhas}</tbody></table></div>`;
+    $("#est-semanas-tab").innerHTML = `
+      <div class="como-ler"><b>Como ler o plano:</b> cada cartão é <u>uma semana de 7 dias</u>, contada a partir da data de início
+      (a Semana 1 vai de ${curto(ini)} a ${curto(addDias(ini, 6))}). Clique no título para abrir ou fechar. Quando cumprir a meta, marque <b>Concluí</b>.</div>
+      <div class="sem-barra">
+        <div class="sem-filtros" role="group" aria-label="Filtrar por fase">
+          ${[["todas", "Todas"], ["base", "Base"], ["apro", "Aprofundamento"], ["final", "Reta final"]].map(([k, n]) => `<button type="button" class="chip${filtroFase === k ? " ativo" : ""}" data-filtro="${k}">${n}</button>`).join("")}
+        </div>
+        <div class="sem-filtros">
+          <button type="button" class="btn-peq" data-todas="abrir">Abrir todas</button>
+          <button type="button" class="btn-peq" data-todas="fechar">Fechar todas</button>
+          <button type="button" class="btn-peq" data-atual="1">Ir para a semana atual</button>
+        </div>
+      </div>
+      <div class="sem-lista">${cards}</div>`;
     atualizarProgresso();
   }
 
@@ -296,13 +361,21 @@
   }
 
   // ---- eventos ---------------------------------------------------
-  alvosEl.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-pl]");
-    if (!b) return;
-    cfg.plano = b.dataset.pl;
+  function escolherPlano(k) {
+    cfg.plano = k;
     guardar(LS, cfg);
     aplicarControles();
     render();
+  }
+  alvosEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-g]");
+    if (!b) return;
+    const x = GR[b.dataset.g];
+    escolherPlano(x.plano || (grupoDe(cfg.plano) === b.dataset.g ? cfg.plano : x.cargos[0]));
+  });
+  cargosEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pl]");
+    if (b) escolherPlano(b.dataset.pl);
   });
 
   function lerControles() {
@@ -322,8 +395,28 @@
     const n = +c.dataset.sem;
     c.checked ? feitas.add(n) : feitas.delete(n);
     guardar(chaveFeitas(), [...feitas]);
-    c.closest("tr").classList.toggle("feita", c.checked);
+    const card = c.closest(".sem-card");
+    card.classList.toggle("feita", c.checked);
+    if (c.checked) {
+      card.classList.remove("aberta");
+      const prox = $(`.sem-card[data-sem="${n + 1}"]`);
+      if (prox) prox.classList.add("aberta");
+      const falta = atual.W - [...feitas].filter((x) => x <= atual.W).length;
+      toast(falta === 0 ? "Plano concluído! Você chegou ao fim. Agora é a prova." : `Semana ${n} concluída. Faltam ${falta}.`);
+    }
     atualizarProgresso();
+  });
+  $("#est-semanas-tab").addEventListener("click", (e) => {
+    const ab = e.target.closest("[data-abre]");
+    if (ab) { const c = ab.closest(".sem-card"); const o = c.classList.toggle("aberta"); ab.setAttribute("aria-expanded", o); return; }
+    const f = e.target.closest("[data-filtro]");
+    if (f) { filtroFase = f.dataset.filtro; desenharTabela(parseISO(cfgAtual().inicio) || proxSegunda()); return; }
+    const t = e.target.closest("[data-todas]");
+    if (t) { $$("#est-semanas-tab .sem-card").forEach((c) => { c.classList.toggle("aberta", t.dataset.todas === "abrir"); $("[data-abre]", c).setAttribute("aria-expanded", t.dataset.todas === "abrir"); }); return; }
+    if (e.target.closest("[data-atual]")) {
+      const c = $("#est-semanas-tab .sem-card.agora") || $("#est-semanas-tab .sem-card.aberta");
+      if (c) { c.classList.add("aberta"); c.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    }
   });
 
   $("#est-limpar").addEventListener("click", () => {
@@ -369,6 +462,7 @@
   const fxTabs = $("#fluxo-tabs");
   const fxSvg = $("#fluxo-svg");
   const fxInfo = $("#fluxo-info");
+  document.body.appendChild(fxInfo); // fora do painel animado, para ficar fixo na tela
   let fxNome = ler("asas.fluxo.atual", "piloto");
   if (!FL[fxNome]) fxNome = "piloto";
   let fxZoom = 0.8;
@@ -391,6 +485,12 @@
 
   const chaveAqui = () => `asas.fluxo.aqui.${fxNome}`;
 
+  function rotuloDe(g) {
+    const c = g.cloneNode(true);
+    c.querySelectorAll("br").forEach((b) => b.replaceWith(" "));
+    return c.textContent.replace(/\s+/g, " ").trim();
+  }
+
   function tipoDoNo(g) {
     for (const t of Object.keys(TIPOS)) if (g.classList.contains(t)) return t;
     return "acao";
@@ -406,7 +506,7 @@
 
   function ajustarZoom() {
     const w = fxSvg.clientWidth - 16;
-    if (w > 0) { fxZoom = Math.min(1.1, Math.max(0.45, w / fxBase)); aplicarZoom(); }
+    if (w > 0) { fxZoom = Math.min(1, Math.max(0.6, w / fxBase)); aplicarZoom(); }
   }
 
   function carregarFluxo(nome, manterInfo) {
@@ -437,14 +537,14 @@
       g.dataset.nid = m[1];
       g.setAttribute("tabindex", "0");
       g.setAttribute("role", "button");
-      g.setAttribute("aria-label", g.textContent.trim());
+      g.setAttribute("aria-label", rotuloDe(g));
     });
 
     const aqui = ler(chaveAqui(), null);
     if (aqui) marcarAqui(aqui);
     if (!manterInfo) {
       const alvo = aqui || "OBJ";
-      selecionar(alvo, !!aqui);
+      selecionar(alvo, !!aqui, true);
     }
   }
 
@@ -456,24 +556,26 @@
     if (g) g.classList.add("aqui");
   }
 
-  function selecionar(id, rolar) {
+  function selecionar(id, rolar, silencioso) {
     const g = noPorId(id);
     if (!g) return;
     $$("g.node.sel", fxSvg).forEach((x) => x.classList.remove("sel"));
     g.classList.add("sel");
     fxSel = id;
     const tipo = tipoDoNo(g);
-    const rotulo = g.textContent.trim().replace(/\s+/g, " ");
+    const rotulo = rotuloDe(g);
     const info = (INFO[fxNome] && INFO[fxNome][id]) || { o: "", e: "" };
     const saidas = (fxArestas[id] || []).map((a) => {
       const alvo = noPorId(a.to);
-      const nome = alvo ? alvo.textContent.trim().replace(/\s+/g, " ") : a.to;
+      const nome = alvo ? rotuloDe(alvo) : a.to;
       const lab = fxRotulos[a.id];
       return `<li><button type="button" class="via" data-vai="${a.to}">${lab ? `<b>${esc(lab)}</b> → ` : "→ "}${esc(nome)}</button></li>`;
     }).join("");
     const aquiAtual = ler(chaveAqui(), null) === id;
 
+    fxInfo.classList.toggle("aberto", !silencioso);
     fxInfo.innerHTML = `
+      <button type="button" class="info-fechar" data-fechar aria-label="Fechar">×</button>
       <span class="tag-tipo t-${tipo}">${TIPOS[tipo]}</span>
       <h4>${esc(rotulo)}</h4>
       ${info.o ? `<p><strong>O que fazer:</strong> ${esc(info.o)}</p>` : ""}
@@ -490,7 +592,24 @@
     }
   }
 
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") fxInfo.classList.remove("aberto"); });
+
+  // arrastar para mover o desenho
+  let arr = null, moveu = false;
+  fxSvg.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") return;
+    arr = { x: e.clientX, y: e.clientY, sl: fxSvg.scrollLeft, st: fxSvg.scrollTop }; moveu = false;
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!arr) return;
+    const dx = e.clientX - arr.x, dy = e.clientY - arr.y;
+    if (Math.abs(dx) + Math.abs(dy) > 6) { moveu = true; fxSvg.classList.add("arrastando"); }
+    if (moveu) { fxSvg.scrollLeft = arr.sl - dx; fxSvg.scrollTop = arr.st - dy; }
+  });
+  window.addEventListener("pointerup", () => { arr = null; fxSvg.classList.remove("arrastando"); });
+
   fxSvg.addEventListener("click", (e) => {
+    if (moveu) { moveu = false; return; }
     const g = e.target.closest("g.node");
     if (g && g.dataset.nid) selecionar(g.dataset.nid);
   });
@@ -501,6 +620,7 @@
   });
 
   fxInfo.addEventListener("click", (e) => {
+    if (e.target.closest("[data-fechar]")) { fxInfo.classList.remove("aberto"); return; }
     const v = e.target.closest("[data-vai]");
     if (v) { selecionar(v.dataset.vai, true); return; }
     const a = e.target.closest("[data-aqui]");
@@ -531,7 +651,7 @@
   }
   ["estudo", "fluxo"].forEach((id) => {
     const el = document.getElementById(id);
-    new MutationObserver(() => { if (!el.hidden) aoMostrar(id); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(() => { if (!el.hidden) aoMostrar(id); else if (id === "fluxo") fxInfo.classList.remove("aberto"); }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
   });
 
   // chamadas para ação (faixa de destaque)

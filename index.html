@@ -71,11 +71,15 @@
       <div class="faixa-destaque">
         <button type="button" class="cta" data-ir="estudo"><b>Plano de estudo</b><span>PP · PC · Concurso ANAC · Concurso NAV Brasil</span></button>
         <button type="button" class="cta" data-ir="fluxo"><b>Fluxograma de decisões</b><span>Todas as vias, desvios e correções, sem mudar o objetivo</span></button>
+        <button type="button" class="cta novo" data-ir="treino"><em>NOVO</em><b>Treino de questões</b><span>118 questões, simulado com cronômetro e caderno de erros</span></button>
+        <button type="button" class="cta novo" data-ir="hangar"><em>NOVO</em><b>Hangar do piloto</b><span>Triângulo de vento, altitude-densidade e decodificador de METAR</span></button>
       </div>
 
       <nav class="abas" role="tablist" aria-label="Seções de informação">
         <button class="aba destaque" role="tab" data-alvo="estudo"   aria-selected="false">★ Plano de estudo</button>
         <button class="aba destaque" role="tab" data-alvo="fluxo"    aria-selected="false">★ Fluxograma</button>
+        <button class="aba destaque novo" role="tab" data-alvo="treino"   aria-selected="false">✦ Treino de questões</button>
+        <button class="aba destaque novo" role="tab" data-alvo="hangar"   aria-selected="false">✦ Hangar do piloto</button>
         <button class="aba ativa" role="tab" data-alvo="anac"         aria-selected="true">ANAC</button>
         <button class="aba" role="tab" data-alvo="nav"          aria-selected="false">NAV Brasil</button>
         <button class="aba" role="tab" data-alvo="concurso"     aria-selected="false">Concursos</button>
@@ -171,6 +175,29 @@
       </div>
 
       <div class="cartoes" data-cards="flx-regras,flx-desvios,flx-checkpoints,est-metodo,est-descanso"></div>
+    </section>
+
+    <!-- ---------- TREINO DE QUESTÕES ---------- -->
+    <section id="treino" class="painel painel-destaque" role="tabpanel" hidden>
+      <div class="hero-destaque">
+        <span class="selo-dest">Novo</span>
+        <h3>Treino de questões</h3>
+        <p>Resolva questões de Regulamentos, Teoria de voo, Meteorologia, Navegação, Português, Raciocínio lógico, Inglês e mais. Escolha o
+        <strong>treino livre</strong> (explicação na hora) ou o <strong>simulado cronometrado</strong>. Os erros vão para o seu caderno, para refazer depois.</p>
+      </div>
+      <div id="tr-app"></div>
+    </section>
+
+    <!-- ---------- HANGAR DO PILOTO ---------- -->
+    <section id="hangar" class="painel painel-destaque" role="tabpanel" hidden>
+      <div class="hero-destaque">
+        <span class="selo-dest">Novo</span>
+        <h3>Hangar do piloto</h3>
+        <p>Ferramentas de bancada para quem estuda aviação: <strong>triângulo de vento</strong> com desenho, <strong>vento de pista</strong>, <strong>altitude-densidade</strong>,
+        combustível, conversores, ponto de descida e um <strong>decodificador de METAR</strong> que traduz o código para o português.</p>
+      </div>
+      <div id="hg-app"></div>
+      <p class="aviso">Ferramentas educativas. Para planejar e decidir um voo real, use as cartas, o manual da aeronave, o briefing oficial e o julgamento do piloto em comando.</p>
     </section>
 
     <!-- ---------- ANAC ---------- -->
@@ -440,8 +467,13 @@
   <script src="dados.js"></script>
   <script src="dados2.js"></script>
   <script src="dados3.js"></script>
+  <script src="planos2.js"></script>
   <script src="fluxo.js"></script>
   <script src="script.js"></script>
   <script src="estudo.js"></script>
+  <script src="questoes.js"></script>
+  <script src="treino.js"></script>
+  <script src="hangar.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>
